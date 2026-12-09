@@ -9,7 +9,7 @@
 const express = require('express');
 const { Op } = require('sequelize');
 const db = require('../models');
-const { getUsersInfo } = require('../utils/utils');
+const { getUsersInfo, getCustomerStats } = require('../utils/utils');
 
 // TODO: ASYNC ERROR HANDLE
 
@@ -18,17 +18,23 @@ const router = express.Router();
 
 // Display details of all users
 router.get('/', async (req, res) => {
-  let users;
+  const { filter } = req.query;
+  let users = [];
   try {
     users = await db.User.findAll();
   } catch (error) {
     console.log(
       'There was an error to querying users',
-      JSON.stringify(err),
+      JSON.stringify(error),
     );
   }
   const allUsers = getUsersInfo(users);
-  res.render('home', { users: allUsers });
+  const stats = getCustomerStats(allUsers);
+  const filterFavorites = filter === 'favorites';
+  const displayedUsers = filterFavorites
+    ? allUsers.filter((u) => u.isFavorite)
+    : allUsers;
+  res.render('home', { users: displayedUsers, stats, filterFavorites });
 });
 
 // Show add new customer form
@@ -93,6 +99,21 @@ router.get('/:userId/update', async (req, res) => {
   });
 });
 
+// Toggle favorite status for a user
+router.get('/:userId/favorite', async (req, res) => {
+  const { userId } = req.params;
+  try {
+    const user = await db.User.findByPk(userId);
+    if (user) {
+      user.isFavorite = !user.isFavorite;
+      await user.save();
+    }
+  } catch (error) {
+    console.log(error);
+  }
+  res.redirect('/customers');
+});
+
 // Remvoe users
 router.get('/:userId/remove', async (req, res) => {
   // Retrieve userId from URL
@@ -119,8 +140,9 @@ router.get('/search/', async (req, res) => {
   } catch (error) {
     console.log(error);
   }
-  const allUsers = getUsersInfo(users);
-  res.render('home', { users: allUsers });
+  const allUsers = getUsersInfo(users || []);
+  const stats = getCustomerStats(allUsers);
+  res.render('home', { users: allUsers, stats });
 });
 
 module.exports = router;

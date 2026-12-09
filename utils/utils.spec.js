@@ -6,7 +6,7 @@
  */
 
 // Dependencies
-const { getUsersInfo } = require('./utils');
+const { getUsersInfo, getCustomerStats } = require('./utils');
 
 // Test suite for testing utils functions
 describe('Test utils functions', () => {
@@ -17,6 +17,7 @@ describe('Test utils functions', () => {
         name: 'John Doe',
         email: 'johndoe@ex.com',
         phone: '01711091062',
+        isFavorite: false,
         createdAt: '',
         updatedAt: '',
       },
@@ -25,6 +26,7 @@ describe('Test utils functions', () => {
         name: 'Steve Almas',
         email: 'stevealmas@bee.com',
         phone: '01779898372',
+        isFavorite: true,
         createdAt: '',
         updatedAt: '',
       },
@@ -37,6 +39,29 @@ describe('Test utils functions', () => {
       name: 'John Doe',
       email: 'johndoe@ex.com',
       phone: '01711091062',
+      isFavorite: false,
+    });
+    expect(usersInfo[1].isFavorite).toBe(true);
+  });
+
+  describe('getCustomerStats', () => {
+    test('counts totalCustomers and favoriteCustomers', () => {
+      const stats = getCustomerStats([
+        { id: 1, name: 'A', isFavorite: true },
+        { id: 2, name: 'B', isFavorite: false },
+      ]);
+      expect(stats).toEqual({ totalCustomers: 2, favoriteCustomers: 1 });
+    });
+
+    test('returns 0 when user list is empty or invalid', () => {
+      expect(getCustomerStats([])).toEqual({
+        totalCustomers: 0,
+        favoriteCustomers: 0,
+      });
+      expect(getCustomerStats(null)).toEqual({
+        totalCustomers: 0,
+        favoriteCustomers: 0,
+      });
     });
   });
 });

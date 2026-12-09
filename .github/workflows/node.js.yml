@@ -1,31 +1,105 @@
-# This workflow will do a clean install of node dependencies, cache/restore them, build the source code and run tests across different versions of node
-# For more information see: https://help.github.com/actions/language-and-framework-guides/using-nodejs-with-github-actions
-
-name: Node.js CI
+name: CI/CD Pipeline - Express CRUD to Microsoft Azure
 
 on:
   push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+    branches:
+      - main
+
+env:
+  NODE_VERSION: '24.x'
+  AZURE_WEBAPP_NAME: 'your-azure-webapp-name' # Ganti dengan nama Web App Azure Anda
 
 jobs:
-  build:
-
+  # FASE 2: GitHub Actions langsung menjalankan Static Code Analysis
+  static-analysis:
+    name: Fase 2 - Static Code Analysis (ESLint)
     runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        node-version: [12.x, 14.x, 16.x]
-        # See supported Node.js release schedule at https://nodejs.org/en/about/releases/
-
     steps:
-    - uses: actions/checkout@v2
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v2
-      with:
-        node-version: ${{ matrix.node-version }}
-        cache: 'npm'
-    - run: npm ci
-    - run: npm run build --if-present
-    - run: CI=true npm test
+      - name: Fase 1 - Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Static Code Analysis (ESLint)
+        run: npx eslint .
+
+  # FASE 3: Automated Testing dengan Jest & Supertest
+  automated-test:
+    name: Fase 3 - Automated Testing (Jest & Supertest)
+    runs-on: ubuntu-latest
+    needs: static-analysis
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Unit & Integration Tests
+        env:
+          NODE_ENV: test
+        run: npx jest --runInBand
+
+  # FASE 4 (Baru): Production Packaging & Upload Artifact
+  build-package:
+    name: Fase 4 - Production Packaging
+    runs-on: ubuntu-latest
+    needs: automated-test
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install Production Dependencies Only
+        run: npm ci --omit=dev
+
+      - name: Clean Non-Production Files
+        run: rm -rf tests/ test.sqlite3 db.sqlite3 .git .github
+
+      - name: Upload Production Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: express-app-release
+          path: .
+          retention-days: 1
+
+  # FASE 5 (Baru): Continuous Deployment ke Microsoft Azure
+  deploy-azure:
+    name: Fase 5 - Deploy to Azure App Service
+    runs-on: ubuntu-latest
+    needs: build-package
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.webapp-url }}
+    steps:
+      - name: Download Verified Production Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: express-app-release
+          path: ./release
+
+      - name: Deploy to Azure App Service
+        id: deploy
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: ./release
