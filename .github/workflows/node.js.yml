@@ -80,7 +80,7 @@ jobs:
 
       - name: Clean Non-Production Files
         run: |
-          rm -rf tests/ test.sqlite3 db.sqlite3 .git .github
+          rm -rf node_modules/ tests/ test.sqlite3 db.sqlite3 .git .github
 
       - name: Upload Production Artifact
         uses: actions/upload-artifact@v4
