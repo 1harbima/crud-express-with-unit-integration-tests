@@ -1,4 +1,4 @@
-name: CI/CD Pipeline - Express CRUD to Microsoft Azure
+name: CI/CD Pipeline - Express CRUD to Google Cloud Run
 
 on:
   push:
@@ -6,11 +6,14 @@ on:
       - main
 
 env:
-  NODE_VERSION: '24.x'
-  AZURE_WEBAPP_NAME: 'your-azure-webapp-name' # Ganti dengan nama Web App Azure Anda
+  NODE_VERSION: '20.x'
+  GCP_REGION: 'asia-southeast2'          # Jakarta (atau asia-southeast1 untuk Singapore)
+  CLOUD_RUN_SERVICE: 'crud-express-app'  # Nama service Cloud Run Anda
 
 jobs:
-  # FASE 2: GitHub Actions langsung menjalankan Static Code Analysis
+  # ==========================================================
+  # FASE 2: GitHub Actions - Static Code Analysis (ESLint)
+  # ==========================================================
   static-analysis:
     name: Fase 2 - Static Code Analysis (ESLint)
     runs-on: ubuntu-latest
@@ -30,7 +33,9 @@ jobs:
       - name: Run Static Code Analysis (ESLint)
         run: npx eslint .
 
-  # FASE 3: Automated Testing dengan Jest & Supertest
+  # ==========================================================
+  # FASE 3: Automated Testing (Jest & Supertest + SQLite Test)
+  # ==========================================================
   automated-test:
     name: Fase 3 - Automated Testing (Jest & Supertest)
     runs-on: ubuntu-latest
@@ -53,7 +58,9 @@ jobs:
           NODE_ENV: test
         run: npx jest --runInBand
 
-  # FASE 4 (Baru): Production Packaging & Upload Artifact
+  # ==========================================================
+  # FASE 4: Production Packaging & Artifact Staging
+  # ==========================================================
   build-package:
     name: Fase 4 - Production Packaging
     runs-on: ubuntu-latest
@@ -72,7 +79,8 @@ jobs:
         run: npm ci --omit=dev
 
       - name: Clean Non-Production Files
-        run: rm -rf tests/ test.sqlite3 db.sqlite3 .git .github
+        run: |
+          rm -rf tests/ test.sqlite3 db.sqlite3 .git .github
 
       - name: Upload Production Artifact
         uses: actions/upload-artifact@v4
@@ -81,14 +89,19 @@ jobs:
           path: .
           retention-days: 1
 
-  # FASE 5 (Baru): Continuous Deployment ke Microsoft Azure
-  deploy-azure:
-    name: Fase 5 - Deploy to Azure App Service
+  # ==========================================================
+  # FASE 5: Auth & Continuous Deployment to GCP Cloud Run
+  # ==========================================================
+  deploy-gcp:
+    name: Fase 5 - Deploy to GCP Cloud Run
     runs-on: ubuntu-latest
     needs: build-package
+    permissions:
+      contents: read
+      id-token: write
     environment:
       name: production
-      url: ${{ steps.deploy.outputs.webapp-url }}
+      url: ${{ steps.deploy.outputs.url }}
     steps:
       - name: Download Verified Production Artifact
         uses: actions/download-artifact@v4
@@ -96,10 +109,17 @@ jobs:
           name: express-app-release
           path: ./release
 
-      - name: Deploy to Azure App Service
-        id: deploy
-        uses: azure/webapps-deploy@v3
+      - name: Authenticate to Google Cloud (WIF)
+        uses: google-github-actions/auth@v2
         with:
-          app-name: ${{ env.AZURE_WEBAPP_NAME }}
-          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
-          package: ./release
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
+
+      - name: Deploy to Cloud Run
+        id: deploy
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ env.CLOUD_RUN_SERVICE }}
+          region: ${{ env.GCP_REGION }}
+          source: ./release
+          flags: '--allow-unauthenticated'
