@@ -5,4 +5,4 @@ RUN npm ci --omit=dev
 COPY . .
 ENV NODE_ENV=production
 EXPOSE 8080
-CMD ["npm", "start"]
+CMD ["sh", "-c", "node -e \"require('./models').sequelize.sync().then(() => process.exit(0))\" && npm start"]
